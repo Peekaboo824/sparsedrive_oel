@@ -185,8 +185,11 @@ class SparseDrive(BaseDetector):
             elif target == 'posterior':
                 from .dynamics import prepare_posterior_dynamics
                 posterior_dynamics = prepare_posterior_dynamics(self, model_outs, data)
+            elif target == 'posterior_reliability':
+                from .dynamics.posterior_reliability import prepare_reliable_posterior_dynamics
+                posterior_dynamics = prepare_reliable_posterior_dynamics(self, model_outs, data)
             else:
-                raise ValueError('dynamics_target must be prior or posterior')
+                raise ValueError('dynamics_target must be prior, posterior or posterior_reliability')
 
         next_detections = None
         if 'next_img' in data:

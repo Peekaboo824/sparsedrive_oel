@@ -95,7 +95,7 @@ model = dict(
         ENTROPY_THRESHOLD=0.2,
         TOP_K_CAUSAL_AGENTS=10,
         PSEUDO_LABEL_THRESHOLD=0.4,
-        loss_weight=0.0  # 可以控制这个 Loss 的权重 0.5
+        loss_weight=0.5  # 可以控制这个 Loss 的权重 0.5
     ),
     img_backbone=dict(
         type="ResNet",

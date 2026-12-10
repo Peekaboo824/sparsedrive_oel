@@ -1,0 +1,109 @@
+"""Paper-sized, truthful matching quality/robustness figure from measured CSVs."""
+import json
+from pathlib import Path
+import numpy as np
+import pandas as pd
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from matplotlib import font_manager
+
+OUT = Path(__file__).resolve().parent
+METHODS = ['Nearest Neighbor', 'Hungarian']
+BINS = ['0–2 m', '2–4 m', '4–8 m', '≥8 m']
+COLORS = ['#7D94A6', '#5E9D92']
+
+
+def main():
+    fonts = OUT.parent / 'entropy_analysis/fonts'
+    for font in fonts.glob('*.TTF'):
+        font_manager.fontManager.addfont(str(font))
+    font_path = font_manager.findfont('Times New Roman', fallback_to_default=False)
+    plt.rcParams.update({'font.family':'Times New Roman', 'font.size':9,
+        'text.color':'black', 'axes.labelcolor':'black', 'axes.edgecolor':'black',
+        'xtick.color':'black', 'ytick.color':'black', 'axes.titlecolor':'black',
+        'axes.linewidth':.7, 'pdf.fonttype':42, 'ps.fonttype':42,
+        'figure.facecolor':'white', 'axes.facecolor':'white',
+        'savefig.facecolor':'white', 'mathtext.fontset':'stix'})
+    summary = pd.read_csv(OUT / 'matching_quality_summary.csv').set_index('strategy')
+    robustness = pd.read_csv(OUT / 'matching_robustness_by_distance.csv').set_index(['strategy','separation_bin'])
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(7.20, 2.85))
+    fig.subplots_adjust(left=.075, right=.99, bottom=.25, top=.83, wspace=.32)
+    for panel in [ax,bx]:
+        panel.set_axisbelow(True)
+        panel.grid(axis='y', color='#dedede', linewidth=.45)
+        panel.tick_params(direction='out', length=3, width=.7, pad=2)
+        for spine in panel.spines.values():
+            spine.set_color('black')
+    x = np.arange(2)
+    width = .31
+    ymax = max(1., 1.25 * np.nanmax(summary[['precision_pct','coverage_pct','coverage_ci_high_pct']].to_numpy()))
+    for k, (method, color) in enumerate(zip(METHODS,COLORS)):
+        row = summary.loc[method]
+        values = [row.precision_pct, row.coverage_pct]
+        positions = x + (k - .5) * width
+        ax.bar(positions, values, width=width, color=color, edgecolor='black', linewidth=.65, label=method)
+        for j, (px, value) in enumerate(zip(positions,values)):
+            if np.isfinite(value):
+                upper = row.get(['precision','coverage'][j]+'_ci_high_pct',np.nan)
+                label_height = max(value,upper) if np.isfinite(upper) else value
+                ax.text(px, label_height + ymax*.025, f'{value:.2f}', ha='center', va='bottom', fontsize=8)
+            else:
+                ax.text(px, 3, 'N/A', ha='center', va='bottom', fontsize=8)
+        for j, metric in enumerate(['precision','coverage']):
+            # Sparse scene bootstrap can give misleadingly narrow intervals.
+            if metric == 'precision' and not row.precision_ci_supported_by_10_scenes:
+                continue
+            low, high = row.get(metric+'_ci_low_pct',np.nan), row.get(metric+'_ci_high_pct',np.nan)
+            if np.isfinite(values[j]) and np.isfinite(low) and np.isfinite(high):
+                ax.errorbar(positions[j], values[j], yerr=[[max(0,values[j]-low)],[max(0,high-values[j])]],
+                    fmt='none', ecolor='black', elinewidth=.7, capsize=2, capthick=.7)
+    ax.set_xticks(x)
+    ax.set_xticklabels(['Matching precision','Overall coverage'])
+    ax.set_ylabel('Rate (%)')
+    ax.set_ylim(0,ymax)
+    ax.set_title('(a) Matching quality comparison', fontsize=10, pad=9)
+
+    numbers = []
+    for method, color, marker, style, size in zip(METHODS, COLORS, ['o','s'],['-','--'],[6,3.5]):
+        rows = robustness.loc[method].reindex(BINS)
+        values = rows.precision_pct.to_numpy()
+        bx.plot(np.arange(4), values, color=color, marker=marker, markersize=size,
+            linewidth=1.35, linestyle=style, markeredgecolor='black', markeredgewidth=.45, label=method)
+        for j, (_, row) in enumerate(rows.iterrows()):
+            if row.precision_ci_supported_by_10_scenes and np.isfinite(row.precision_ci_low_pct):
+                bx.errorbar(j, row.precision_pct, yerr=[[max(0,row.precision_pct-row.precision_ci_low_pct)],
+                    [max(0,row.precision_ci_high_pct-row.precision_pct)]], fmt='none',
+                    ecolor=color, elinewidth=.9, capsize=2)
+        numbers.append(rows.evaluable_count.fillna(0).astype(int).to_numpy())
+    for j in range(4):
+        if numbers[0][j] == numbers[1][j] == 0:
+            bx.text(j, 3, 'N/A', ha='center', fontsize=8, color='black')
+    bx.set_xticks(np.arange(4))
+    bx.set_xticklabels([f'{label}\n({a}/{b})' for label,a,b in zip(BINS,*numbers)])
+    bx.set_xlabel('Agent separation; evaluable pairs (NN/H)', labelpad=3)
+    bx.set_ylabel('Matching precision (%)')
+    bx.set_ylim(-4,107)
+    bx.set_xlim(-.3,3.3)
+    bx.set_yticks([0,25,50,75,100])
+    bx.set_title('(b) Matching robustness', fontsize=10, pad=9)
+    if summary.evaluable_scenes.max() < 10:
+        nn_n, hu_n = (int(summary.loc[m].evaluable_count) for m in METHODS)
+        bx.text(.5,.65,f'Sparse identity validation: {nn_n}/{hu_n} pairs (NN/H)\nInsufficient evidence for a density trend',
+            transform=bx.transAxes,ha='center',va='center',fontsize=8,color='black')
+    handles, labels = ax.get_legend_handles_labels()
+    fig.legend(handles, labels, loc='upper center', ncol=2, frameon=False,
+        bbox_to_anchor=(.5,1.015), handlelength=1.7, columnspacing=2.4, fontsize=9)
+    fig.savefig(OUT / 'figures/matching_quality_robustness.pdf')
+    fig.savefig(OUT / 'figures/matching_quality_robustness.png', dpi=400)
+    plt.close(fig)
+    (OUT / 'figure_metadata.json').write_text(json.dumps(dict(font=font_path,
+        width_inches=7.2, height_inches=2.85, png_dpi=400,
+        precision_denominator='reliably identity-evaluable output pairs',
+        coverage_denominator='all Top10 selected queries in triggered real-next frames',
+        ci_rule='Scene-cluster percentile intervals shown for precision only if >=10 contributing scenes; sparse/unknown bins are N/A, not zero',
+        cohort='94-scene custom Boston held-out validation; not entire official nuScenes val'), indent=2))
+
+
+if __name__ == '__main__':
+    main()

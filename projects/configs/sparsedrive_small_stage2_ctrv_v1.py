@@ -1,4 +1,4 @@
-"""E1: identical activated E0 plus scene-local current-model historical EKF.
+"""E1: remote-matched E0 hyperparameters plus scene-local historical EKF.
 
 No fixed pseudo-observation cache. Values below are initial experimental settings.
 Class indices follow this config's class_names, NOT dataset default class order.

@@ -1,0 +1,36 @@
+flowchart LR
+    I[Current image] --> B[Shared backbone and FPN]
+    B --> D[Detection features and anchor embedding]
+    B --> M[Map features and anchor embedding]
+    B --> E[Ego image encoder]
+    D --> S[Shared temporal / agent / map attention + FFN]
+    M --> S
+    E --> S
+    S --> MQ[Agent feature slice + motion anchor query]
+    S --> PQ[Ego feature slice + planning anchor query]
+    MQ --> MR[Motion regression output]
+    MQ --> MC[Motion class scores]
+    D --> DC[Detection class scores]
+    DC -. hard confidence Top-K indices .-> S
+    DC --> R
+    M --> MAPC[Map class scores]
+    MAPC -. hard confidence Top-K indices .-> S
+    PQ --> PC[Planning classification output]
+    PQ --> PR[Planning regression and status outputs]
+    PC --> LP[Native Planning Loss]
+    PR --> LP
+    D --> XY[Current detection xy]
+    MR --> C[First offset + current xy, pose transform]
+    XY --> C
+    C --> LE[Native Evo L1 Loss]
+    N[Next image] --> NG[Live backbone then deep-copied eval head under no_grad]
+    NG --> PT[Detached next-frame pseudo detection]
+    PT --> LE
+    PC -. hard entropy gate; no gradient through decision .-> LE
+    S -. attention hard Top-K; no gradient through indices .-> C
+    MC[Motion class scores] -. mode argmax; no gradient .-> C
+    PC --> R[Inference collision re-score]
+    PR --> R
+    D --> R
+    MR --> R
+    R --> F[Argmax final trajectory]

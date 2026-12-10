@@ -112,11 +112,13 @@ class HierarchicalPlanningDecoder(object):
         ego_fut_ts,
         ego_fut_mode,
         use_rescore=False,
+        correct_ego_box_offset=False,
     ):
         super(HierarchicalPlanningDecoder, self).__init__()
         self.ego_fut_ts = ego_fut_ts
         self.ego_fut_mode = ego_fut_mode
         self.use_rescore = use_rescore
+        self.correct_ego_box_offset = correct_ego_box_offset
     
     def decode(
         self, 
@@ -259,8 +261,14 @@ class HierarchicalPlanningDecoder(object):
         ego_box = ego_box[:, None, None].repeat(1, num_anchor, num_motion_mode, 1, 1, 1).flatten(0, -2)
         motion_box = motion_box.unsqueeze(3).repeat(1, 1, 1, num_ego_mode, 1, 1).flatten(0, -2)
 
-        ego_box[0] = ego_box[0] + offset * torch.cos(ego_box[6])
-        ego_box[1] = ego_box[1] + offset * torch.sin(ego_box[6])
+        if self.correct_ego_box_offset:
+            yaw = ego_box[:, YAW].clone()
+            ego_box[:, X] += offset * torch.cos(yaw)
+            ego_box[:, Y] += offset * torch.sin(yaw)
+        else:
+            # Keep the published OEL decoder's behavior for existing configs.
+            ego_box[0] = ego_box[0] + offset * torch.cos(ego_box[6])
+            ego_box[1] = ego_box[1] + offset * torch.sin(ego_box[6])
 
         col = check_collision(ego_box, motion_box)
         col = col.reshape(bs, num_anchor, num_motion_mode, num_ego_mode, ts).permute(0, 3, 1, 2, 4)

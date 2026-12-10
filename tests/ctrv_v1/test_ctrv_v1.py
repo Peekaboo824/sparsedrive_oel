@@ -350,8 +350,8 @@ class DataTests(unittest.TestCase):
         import mmcv
         e0 = mmcv.Config.fromfile(str(ROOT/'projects/configs/sparsedrive_small_stage2_ctrv_e0.py')).to_dict()
         e1 = mmcv.Config.fromfile(str(ROOT/'projects/configs/sparsedrive_small_stage2_ctrv_v1.py')).to_dict()
-        self.assertEqual(e0['model']['evo_cfg']['loss_weight'], 1.)
-        self.assertEqual(e1['model']['evo_cfg']['loss_weight'], 1.)
+        self.assertEqual(e0['model']['evo_cfg']['loss_weight'], .5)
+        self.assertEqual(e1['model']['evo_cfg']['loss_weight'], .5)
         evo0, evo1 = e0['model'].pop('evo_cfg'), e1['model'].pop('evo_cfg')
         for k in ('ENTROPY_THRESHOLD', 'TOP_K_CAUSAL_AGENTS', 'PSEUDO_LABEL_THRESHOLD', 'loss_weight'):
             self.assertEqual(evo0[k], evo1[k])

@@ -174,14 +174,29 @@ class SparseDrive(BaseDetector):
         # the live training backbone (and updates its BatchNorm buffers).
         # The isolated branch preserves live memories, BN buffers and RNG state.
         dynamics_value = None
+        posterior_dynamics = None
         if (self.evo_cfg.get('enable_dynamics_loss', False)
                 and self.evo_cfg.get('lambda_dyn', 0.1) != 0.0):
-            from .dynamics import dynamics_loss
-            dynamics_value = self.evo_cfg.get('lambda_dyn', 0.1) * dynamics_loss(
-                self, model_outs, data)
+            target = self.evo_cfg.get('dynamics_target', 'prior')
+            if target == 'prior':
+                from .dynamics import dynamics_loss
+                dynamics_value = self.evo_cfg.get('lambda_dyn', 0.1) * dynamics_loss(
+                    self, model_outs, data)
+            elif target == 'posterior':
+                from .dynamics import prepare_posterior_dynamics
+                posterior_dynamics = prepare_posterior_dynamics(self, model_outs, data)
+            else:
+                raise ValueError('dynamics_target must be prior or posterior')
 
+        next_detections = None
         if 'next_img' in data:
-            evo_loss_dict = self.get_evo_loss(model_outs, data, feature_maps)
+            if posterior_dynamics is not None:
+                from .dynamics import CaptureNextDetections
+                with CaptureNextDetections(self.head) as captured:
+                    evo_loss_dict = self.get_evo_loss(model_outs, data, feature_maps)
+                next_detections = captured.detections
+            else:
+                evo_loss_dict = self.get_evo_loss(model_outs, data, feature_maps)
 
             if evo_loss_dict is not None:
                 # 获取权重配置，默认为 1.0
@@ -189,6 +204,9 @@ class SparseDrive(BaseDetector):
                 for k, v in evo_loss_dict.items():
                     losses[k] = v * weight
 
+        if posterior_dynamics is not None:
+            dynamics_value = self.evo_cfg.get('lambda_dyn', 0.1) * posterior_dynamics.finish(
+                next_detections, data)
         if dynamics_value is not None:
             losses['loss_dyn'] = dynamics_value
 

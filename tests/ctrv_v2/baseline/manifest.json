@@ -1,0 +1,15 @@
+{
+  "commit": "408e21935a1a57c440e68aa1a567266d2025f150",
+  "branch": "feat/ctrv-ekf-v1",
+  "status_before": " M projects/configs/sparsedrive_small_stage2_ctrv_e0.py\n M projects/configs/sparsedrive_small_stage2_ctrv_v1.py\n?? scripts/test_ctrv_e1.sh\n?? scripts/train_ctrv_e1.sh\n?? tests/ctrv_v1/test_train_launcher.py\n?? tools/ctrv_v1/test_boston.py\n",
+  "files": {
+    "projects/mmdet3d_plugin/models/sparsedrive.py": "17b12b7b0b06799d76f0d44dca8eb52863018717e51a2e7b4aa0ad289a2408ae",
+    "projects/mmdet3d_plugin/models/dynamics/dynamics_consistency.py": "7e0d089ca54fc04df5c72f3d851a8ced1473d87ec6002c72615eea88888d6daf",
+    "projects/mmdet3d_plugin/models/dynamics/agent_track_bank.py": "b826b681d8dc81ca44e1444aaee0ab1ce7131ba49b547d918fc7f3373bc31927",
+    "projects/mmdet3d_plugin/models/dynamics/ctrv_ekf.py": "8a3585672c5aec26b0f2a27664323974fb879c63f4ea8d0cc7889c36e8b273b4",
+    "projects/mmdet3d_plugin/models/sparsedrive_head.py": "97292b791ea913df96f138e8eca2c90910a03c053c1f5b538741739060847459",
+    "projects/mmdet3d_plugin/models/motion/motion_planning_head.py": "13bf519880ee3f979f7a9b882dd23a39dd761281093bd47ee755269585d0fb73",
+    "projects/configs/sparsedrive_small_stage2_ctrv_e0.py": "9f9722d09a421e41e3b73d6e09b91ca84898023f91e5f273a2a66f8de5825b67",
+    "projects/configs/sparsedrive_small_stage2_ctrv_v1.py": "1c9a968511061a2522962ee1fe5b7dd0f32d6df0aa041a6417f63cd88e5229e3"
+  }
+}

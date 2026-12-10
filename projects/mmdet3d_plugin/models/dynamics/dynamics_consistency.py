@@ -58,7 +58,8 @@ def planning_entropy_trigger(outputs, data, b, cfg):
 def selected_predictions(outputs, b, cfg):
     diagnostic = outputs[4]
     attention = diagnostic['attn_weights_gnn'][b][-1, :-1]
-    k = min(cfg.get('TOP_K_CAUSAL_AGENTS', 10), len(attention))
+    # Dynamics may inspect more queries without changing Evo's own Top-K.
+    k = min(cfg.get('dynamics_top_k', cfg.get('TOP_K_CAUSAL_AGENTS', 10)), len(attention))
     indices = torch.gather(diagnostic['topk_indices_det'][b], 0, torch.topk(attention, k=k)[1])
     offsets = outputs[2]['prediction'][-1][b][indices]
     modes = outputs[2]['classification'][-1][b][indices].argmax(-1)
@@ -120,6 +121,16 @@ class HistoricalPerception:
 
 
 def dynamics_loss(model, outputs, data):
+    """V1 prior objective; posterior callers must prepare before Evo inference."""
+    return _dynamics_loss(model, outputs, data)
+
+
+def prepare_posterior_dynamics(model, outputs, data):
+    """Prepare causal history before Evo updates the live backbone BN buffers."""
+    return _dynamics_loss(model, outputs, data, defer_posterior=True)
+
+
+def _dynamics_loss(model, outputs, data, defer_posterior=False):
     started = time.perf_counter()
     cfg = model.evo_cfg
     if cfg.get('dynamics_model', 'CTRV_EKF') != 'CTRV_EKF':
@@ -128,6 +139,7 @@ def dynamics_loss(model, outputs, data):
     zero = ref.float().sum() * 0. + outputs[0]['prediction'][-1].float().sum()*0.
     contexts = data.get('dynamics_context')
     predictions, priors = [], []
+    posterior_samples = {}
     stats = dict(batch_size=ref.shape[0], entropy_triggered_samples=0, active_samples=0,
                  topk_vehicle_count=0, reliable_ekf_count=0, matched_dyn_count=0,
                  prior_variance_sum=0., track_observation_sum=0., track_age_sum=0.,
@@ -198,9 +210,22 @@ def dynamics_loss(model, outputs, data):
                 world_prediction = to_world(nn_xy, data['img_metas'][b]['T_global'])
                 sample_matches = 0
                 for i, j in pairs:
-                    prior = bank.predict_prior(tracks[j], context['next_timestamp'], return_covariance=True)
+                    if defer_posterior:
+                        from .posterior import predict_track_copy
+                        predicted_track = predict_track_copy(bank, tracks[j], context['next_timestamp'])
+                        prior = None if predicted_track is None else (
+                            predicted_track['ekf'].get_prior_position(),
+                            predicted_track['ekf'].get_prior_covariance())
+                    else:
+                        prior = bank.predict_prior(tracks[j], context['next_timestamp'], return_covariance=True)
                     if prior is not None:
                         position, prior_covariance = prior
+                        if defer_posterior:
+                            posterior_samples.setdefault(b, dict(
+                                timestamp=context['next_timestamp'], candidates=[]))['candidates'].append(dict(
+                                    **predicted_track, prediction=world_prediction[i],
+                                    observation_count=len(tracks[j]['observations']),
+                                    age=bank.time-tracks[j]['last_seen']))
                         predictions.append(world_prediction[i])
                         priors.append(position)
                         sample_matches += 1
@@ -214,6 +239,9 @@ def dynamics_loss(model, outputs, data):
     finally:
         random.setstate(py_state)
         np.random.set_state(np_state)
+    if defer_posterior:
+        from .posterior import PosteriorDynamicsLoss
+        return PosteriorDynamicsLoss(model, zero, posterior_samples, stats, started)
     stats['valid_agents'] = stats['matched_dyn_count'] = len(predictions)
     if predictions:
         predicted = torch.stack(predictions)

@@ -316,7 +316,7 @@ class DiagnosticsFixTests(unittest.TestCase):
         self.assertEqual(a.custom_hooks, b.custom_hooks)
         for key in ('runner', 'seed', 'lr_config', 'optimizer', 'load_from', 'num_gpus', 'batch_size'):
             self.assertEqual(a[key], b[key])
-        self.assertEqual(a.seed, 3407)
+        self.assertEqual(a.seed, 0)  # Remote Evo-only profile adopted before V2.
         self.assertEqual(a.model.evo_cfg.loss_weight, b.model.evo_cfg.loss_weight)
         self.assertEqual(a.model.head, old.model.head)
         self.assertEqual(b.model.head, old.model.head)
